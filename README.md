@@ -405,6 +405,45 @@ uma chave limitada à empresa com perfil de leitura, operação ou gestão. O va
 completo aparece uma única vez; o banco armazena somente SHA-256. A mesma tela
 permite revogar acessos e consultar ações administrativas recentes.
 
+## Mensagens iniciadas pelo sistema (template)
+
+Para avisos automáticos (por exemplo, os avisos de vencimento do FinControl) existe um endpoint que enfileira
+um **template aprovado na Meta** na outbox, com retry, backoff e auditoria:
+
+```bash
+curl -sS -X POST "http://localhost:3000/api/admin/empresas/1/templates/send" \
+	-H "Content-Type: application/json" \
+	-H "x-api-key: $CHAVE_DA_EMPRESA" \
+	-H "Idempotency-Key: fincontrol:DAILY_DUE:<destinatario>:2026-12-28" \
+	-d '{"to":"5511999990000","template":"aviso_diario","language":"pt_BR","variables":["Ana","3","R$ 1.234,56"]}' | jq
+```
+
+Contrato:
+
+- **Autenticação:** a mesma da API administrativa. Use uma chave **por empresa** com permissão `write`; uma chave de
+  outra empresa recebe `403`.
+- **`Idempotency-Key` é obrigatória** (400 se faltar; nunca é gerada pelo servidor) e deve ser estável por envio lógico
+  (ex.: `<sistema>:<tipo>:<destinatário>:<data>`). Repetir a chave com o mesmo conteúdo devolve a mesma outbox
+  (`duplicate: true`) sem reenviar. Repetir com **outro destinatário, template ou variáveis** devolve `409`, com
+  `outbox_id` e `status` do envio original (sem destinatário nem variáveis). Para um reenvio manual intencional, use
+  uma chave nova.
+  - Num reenvio automático (por timeout, por exemplo), `409` com `outbox_id` significa "já aceito antes": o cliente
+    não deve insistir.
+  - `duplicate: true` com `status: dead` **não reenvia**: use o retry do painel ou uma chave nova.
+  - No exemplo, `<destinatario>` é o **ID do destinatário** no sistema chamador, não o telefone.
+- **`variables`:** lista de até 10 textos, que preenchem `{{1}}`, `{{2}}`... do corpo, na ordem. Cada uma não pode ser
+  vazia nem conter quebra de linha, tab ou 4 espaços seguidos (a Meta recusa), e tem até 500 caracteres.
+- **Resposta `202`:** `{ outbox_id, status, duplicate, command_id }`. **202 significa aceito pelo gateway, não entregue**:
+  acompanhe `status` (`pending`, `sent`, `dead`...) na outbox do painel.
+- **Empresa sem token ou `phone_number_id`:** `400`. O envio nunca usa o token global do ambiente.
+- **Erros:** falha permanente da Meta (template inexistente, número de parâmetros errado) termina em `dead`; falha
+  transitória usa backoff. O template não passa pelo fallback de reengajamento nem altera o `bot_status` do contato.
+- **Privacidade:** em `mensagens` fica só o rótulo `[template] <nome>` (o histórico alimenta a IA); os valores das
+  variáveis ficam apenas no `payload_json` da outbox. Nenhum token é gravado.
+- **Atenção:** a pessoa que recebe o template é cadastrada como contato da empresa. Se ela **responder**, a mensagem
+  entra no fluxo normal da empresa (bot/IA ou atendimento humano). Para avisos de sistema, prefira uma empresa/número
+  dedicado, para que respostas não cheguem ao bot de atendimento de outro negócio.
+
 ## Provedores de IA
 
 Quando não existe fluxo correspondente, `src/services/iaService.js` tenta as
