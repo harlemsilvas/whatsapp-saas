@@ -59,8 +59,25 @@ function buildDedupKey({
   return `${channel}:${empresaId}:${originType || "legacy"}:${hash}`;
 }
 
+// Apenas o necessario para reenviar o template: nome, idioma e valores das variaveis.
+// Nunca token, phoneId nem outros campos livres.
+function sanitizeTemplate(template) {
+  const name = String(template?.name || "").trim();
+  if (!name) return null;
+  return {
+    name,
+    languageCode: String(template?.languageCode || "pt_BR").trim(),
+    variables: Array.isArray(template?.variables)
+      ? template.variables.map((value) => String(value))
+      : [],
+  };
+}
+
 function sanitizePayload(options) {
-  return { useEnvWhatsApp: Boolean(options?.useEnvWhatsApp) };
+  const payload = { useEnvWhatsApp: Boolean(options?.useEnvWhatsApp) };
+  const template = sanitizeTemplate(options?.template);
+  if (template) payload.template = template;
+  return payload;
 }
 
 exports.createPending = async (

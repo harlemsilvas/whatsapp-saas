@@ -3,6 +3,7 @@ const apiKeyAuth = require("../middlewares/apiKeyAuth");
 
 const adminUiController = require("../controllers/adminUiController");
 const conversaController = require("../controllers/adminConversaController");
+const templateController = require("../controllers/adminTemplateController");
 
 // UI (permite passar key via query param para abrir no browser)
 router.get(
@@ -52,6 +53,13 @@ router.post(
   "/empresas/:empresaId/conversas/:contatoId/send",
   apiKeyAuth(),
   conversaController.enviarManual,
+);
+
+// Mensagem iniciada pelo sistema (template aprovado na Meta), ex.: avisos do FinControl.
+router.post(
+  "/empresas/:empresaId/templates/send",
+  apiKeyAuth(),
+  templateController.enviarTemplate,
 );
 
 router.post(

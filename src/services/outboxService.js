@@ -58,6 +58,17 @@ function maskPhone(value) {
   return `***${s.slice(-4)}`;
 }
 
+// Variaveis do template viram parametros de texto do corpo (body), na ordem {{1}}, {{2}}...
+function buildTemplateComponents(variables) {
+  if (!Array.isArray(variables) || variables.length === 0) return undefined;
+  return [
+    {
+      type: "body",
+      parameters: variables.map((text) => ({ type: "text", text: String(text) })),
+    },
+  ];
+}
+
 async function setBotStatusSafe(empresaId, contatoId, payload) {
   if (!contatoId) return;
   try {
@@ -142,6 +153,38 @@ async function deliverOutboxMessage(
       options.phoneId = empresa?.phone_number_id || null;
     }
 
+    // Template iniciado por nos (ex.: aviso do FinControl). Nao e uma resposta dentro da
+    // janela de 24h: nao cai no fallback de reengajamento nem altera o bot_status do contato.
+    if (claimed.message_type === "template") {
+      const template = payload.template;
+      if (!template?.name) {
+        const error = new Error("Outbox de template sem payload.template.name");
+        error.response = { status: 400, data: { error: { code: "invalid_template_payload" } } };
+        throw error;
+      }
+      if (!useEnvWhatsApp && (!options.token || !options.phoneId)) {
+        // Sem credencial da empresa: nunca cair no token global do ambiente.
+        const error = new Error("WhatsApp nao configurado para a empresa");
+        error.response = { status: 400, data: { error: { code: "company_whatsapp_not_configured" } } };
+        throw error;
+      }
+      const sent = await whatsappService.enviarTemplateMensagem(
+        claimed.recipient,
+        template.name,
+        {
+          ...options,
+          languageCode: template.languageCode,
+          components: buildTemplateComponents(template.variables),
+        },
+      );
+      await OutboxMessage.markSent(
+        claimed.id,
+        sent?.messages?.[0]?.id || null,
+        claimed.lease_token || null,
+      );
+      return { skipped: false, sent: true, template: true };
+    }
+
     const data = await whatsappService.enviarMensagem(
       claimed.recipient,
       claimed.content,
@@ -161,7 +204,10 @@ async function deliverOutboxMessage(
 
     return { skipped: false, sent: true };
   } catch (err) {
-    if (err?.whatsappReason === "outside_24h_window") {
+    if (
+      claimed.message_type !== "template" &&
+      err?.whatsappReason === "outside_24h_window"
+    ) {
       try {
         const templateResult = await maybeSendReengagementTemplate({
           recipient: claimed.recipient,
