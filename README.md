@@ -110,17 +110,11 @@ LEGAL_ENTITY_NAME=HRM Motos LTDA
 LEGAL_CONTACT_EMAIL=seu-email@dominio.com
 ```
 
-## ngrok (para webhook público)
+## Webhook público
 
-Exemplo:
+URL de callback em produção:
 
-```bash
-npx ngrok http 3000
-```
-
-O callback do webhook deve ficar no formato:
-
-`https://SEU_NGROK.ngrok-free.app/api/webhook`
+`https://bot.hrmmotos.com.br/api/webhook`
 
 ## Scripts úteis
 
@@ -178,10 +172,6 @@ ps aux | grep "node src/server.js" | grep -v grep
 kill -9 <PID>
 ```
 
-## Como parar o ngrok
-
-No terminal do ngrok, pare com `Ctrl+C`.
-
 ## Status do desenvolvimento (checklist)
 
 ### Feito
@@ -206,7 +196,7 @@ No terminal do ngrok, pare com `Ctrl+C`.
 O backlog detalhado de melhorias está em [FEATURES.md](FEATURES.md).
 
 - [ ] Token de longo prazo (produção): seguir [Atualizar o token da Meta](docs/guia-uso-operacao.md#atualizar-o-token-da-meta)
-- [ ] Garantir assinatura correta no App da Meta: evento `messages` + URL fixa (sem depender de ngrok)
+- [ ] Garantir assinatura correta no App da Meta: evento `messages` + URL fixa do domínio próprio
 - [ ] Deploy com HTTPS (Nginx + Certbot) e processo (PM2) + restart automático
 - [ ] Rate limit / hardening no webhook (evitar abuso, logs e métricas)
 - [x] Credenciais WhatsApp e de IA isoladas por empresa, com onboarding no painel
